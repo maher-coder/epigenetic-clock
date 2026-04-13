@@ -1,0 +1,17 @@
+{
+  "model": "histgbr",
+  "best_value": 3.5775966015136182,
+  "best_params": {
+    "learning_rate": 0.046762464036569466,
+    "max_leaf_nodes": 102,
+    "min_samples_leaf": 71,
+    "l2_regularization": 0.9937914529971673,
+    "max_features": 0.635814352269519
+  },
+  "best_trial": 27,
+  "n_trials": 38,
+  "n_complete": 37,
+  "subsample_used": 0.5,
+  "note": "tuned with subsample=0.5; refit will use full data",
+  "elapsed_min": 425
+}

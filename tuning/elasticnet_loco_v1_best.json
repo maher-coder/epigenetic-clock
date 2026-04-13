@@ -1,0 +1,13 @@
+{
+  "model": "elasticnet",
+  "best_value": 2.6620313030211156,
+  "best_params": {
+    "alpha": 0.0007986601245558686,
+    "l1_ratio": 0.06394330894761382
+  },
+  "best_trial": 29,
+  "n_trials": 38,
+  "n_complete": 31,
+  "note": "manually saved after early stop (plateau)",
+  "elapsed_min": 205
+}

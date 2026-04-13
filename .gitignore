@@ -1,0 +1,25 @@
+# Data (too large for git)
+data/
+models/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.eggs/
+
+# Tuning databases (large)
+tuning/*.db
+
+# IDE
+.vscode/
+.idea/
+
+# System
+.DS_Store
+*.swp
+*~
+
+# Claude Code config
+CLAUDE.md
