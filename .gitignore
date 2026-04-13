@@ -23,3 +23,10 @@ tuning/*.db
 
 # Claude Code config
 CLAUDE.md
+
+# LaTeX build artifacts
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.bbl
+paper/*.blg

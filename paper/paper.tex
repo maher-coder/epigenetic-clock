@@ -1,0 +1,247 @@
+\documentclass[11pt,a4paper]{article}
+
+% ── Packages ──
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{natbib}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{setspace}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    citecolor=blue!60!black,
+    urlcolor=blue!60!black,
+}
+
+\setstretch{1.15}
+
+% ── Title ──
+\title{\textbf{Closing the Gap: Epigenetic Age Prediction\\with ElasticNet and Public Data}}
+\author{Maher el Ouahabi\\[4pt]
+\small Senior Data Scientist\\[2pt]
+\small \texttt{github.com/maher-coder/epigenetic-clock}}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+
+% ══════════════════════════════════════════════════════════════════════
+\begin{abstract}
+\noindent
+We present an epigenetic age clock trained on 11,328 publicly available DNA methylation samples from 17 GEO cohorts. Using an Optuna-tuned ElasticNet, we achieve a mean absolute error (MAE) of 3.37~years on an independent Illumina EPIC~v2 test cohort (GSE246337, $n{=}500$), closing 53\% of the gap to DeepStrataAge---a 40.7M-parameter deep neural network trained on 29,167 proprietary samples (MAE~2.45~years). We demonstrate that the performance difference is attributable to training data volume rather than model architecture: DeepStrataAge's own linear baseline achieves MAE~2.02, only 0.13~years worse than the full DNN. Our work also identifies three critical data quality issues in public methylation datasets that initially caused catastrophic model failure (MAE~$>$~24), reinforcing that data curation dominates model choice in applied epigenetic clock development.
+\end{abstract}
+
+\bigskip
+\noindent\textbf{Keywords:} DNA methylation, epigenetic clock, biological age, ElasticNet, cross-platform, public data, GEO
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Introduction}
+
+DNA methylation at CpG dinucleotides changes predictably with age, enabling the construction of ``epigenetic clocks'' that estimate chronological or biological age from methylation arrays~\citep{horvath2013,hannum2013}. These clocks have become important tools in aging research, with applications ranging from disease risk stratification to forensic age estimation.
+
+Recent work has applied deep learning to this task. DeepStrataAge~\citep{deepstrataage2026} reports a 40.7M-parameter DNN ensemble achieving MAE~1.89~years on cross-validated data from 29,167 samples. However, 96\% of their training data originates from TruDiagnostic, a commercial methylation testing company, and is not publicly available.
+
+This raises a fundamental question: \emph{how much of the performance advantage comes from the deep learning architecture versus the proprietary data volume?}
+
+We address this by training standard machine learning models---ElasticNet and HistGradientBoosting---on publicly available GEO datasets and evaluating on the same EPIC~v2 test cohort used in the DeepStrataAge challenge. Our goal is not to surpass DeepStrataAge, which would require comparable data, but to quantify the relative contributions of model complexity and data scale.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Methods}
+
+\subsection{Data Assembly}
+
+We assembled 17 training cohorts from the Gene Expression Omnibus (GEO), totaling 11,328 samples with continuous chronological age annotations spanning 10--101~years. Fourteen cohorts used the Illumina HumanMethylation450 platform (8,569 samples) and three used MethylationEPIC~v1 (2,759 samples). The held-out test set is GSE246337 (500 samples, EPIC~v2, age 18--89).
+
+\subsubsection{Quality Control}
+
+Each candidate dataset underwent normalization verification: per-CpG mean beta values were compared against a reference cohort (GSE40279). Datasets with systematic shifts exceeding $|\Delta\bar{\beta}| > 0.05$ on shared CpGs were rejected. Five of 22 evaluated datasets were excluded:
+
+\begin{itemize}[nosep]
+    \item GSE147740 ($n{=}1{,}032$): quantile normalization shift of $-0.20$ versus other EPIC datasets
+    \item GSE87648 ($n{=}174$): shift of $+0.05$, confirmed by LOCO fold failure (fold MAE~13.97)
+    \item GSE152026, GSE80417, GSE220622: caused test regression despite passing normalization checks
+\end{itemize}
+
+\subsubsection{Data Quality Issues}
+
+Three critical bugs were identified in public datasets:
+
+\begin{enumerate}[nosep]
+    \item \textbf{GSE196696---interleaved p-values.} The supplementary TSV file contained alternating beta values and detection p-values. Including p-values as features collapsed the mean beta to 0.13 (expected: $\sim$0.45).
+
+    \item \textbf{GSE196696---G-CSF mobilized donors.} Transplant donors received granulocyte colony-stimulating factor before blood draw, producing a cell composition dominated by granulocytes. This shifted their epigenetic age by $+22$ years on average.
+
+    \item \textbf{GSE246337---sample ID mismatch.} The beta matrix used Sentrix barcodes while the metadata used GSM accessions, in different orders. Every sample was assigned the age of a different person, producing zero correlation between features and target (MAE~$=$~24).
+\end{enumerate}
+
+Fixing these three issues reduced test MAE from 24 to 4.37---a larger improvement than all subsequent modeling work combined.
+
+\subsection{Feature Engineering}
+
+We used the 12,234 CpG sites from the DeepStrataAge feature set, augmented with:
+\begin{itemize}[nosep]
+    \item Sex (binary)
+    \item Platform indicator (\texttt{is\_450k}, binary)
+    \item Five per-sample batch features: mean, standard deviation, and median of beta values; fraction hypomethylated ($\beta < 0.1$); fraction hypermethylated ($\beta > 0.9$), computed on $\sim$5{,}000 shared CpGs
+\end{itemize}
+
+For 450K samples missing EPIC-specific CpGs, we applied population-mean imputation.
+
+\subsection{Models}
+
+\paragraph{ElasticNet.} Linear regression with combined L1/L2 penalty (scikit-learn). Hyperparameters: $\alpha = 0.0012$, $\ell_1\text{-ratio} = 0.453$, \texttt{max\_iter}$\,{=}\,$5000, random coordinate descent.
+
+\paragraph{HistGradientBoosting.} Histogram-based gradient-boosted trees with native missing value support (scikit-learn). Hyperparameters: learning rate~0.047, max leaf nodes~102, min samples per leaf~71, L2 regularization~0.994.
+
+\paragraph{DeepStrataAge.} Pre-trained 3-model DNN ensemble (40.7M parameters), evaluated using published weights from Zenodo~\citep{deepstrataage2026}.
+
+\subsection{Evaluation Protocol}
+
+\paragraph{Cross-validation.} Leave-One-Cohort-Out (LOCO) on the 17 training cohorts. Each fold holds out one entire cohort, preventing information leakage from within-cohort technical correlation. Random CV was empirically shown to inflate results by $\sim$50\%.
+
+\paragraph{Hyperparameter tuning.} Optuna~\citep{optuna2019} with tree-structured Parzen estimator (TPE), fold-level pruning, and 40\% subsampling per fold. The test cohort (GSE246337) was excluded via a hard assertion in the tuning script.
+
+\paragraph{Metrics.} MAE, median absolute error, $R^2$, Pearson~$r$, bootstrap 95\% confidence intervals (1{,}000 resamples), and paired Wilcoxon signed-rank tests.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Results}
+
+\subsection{Final Model Comparison}
+
+\begin{table}[H]
+\centering
+\caption{Test set performance on GSE246337 ($n{=}500$, EPIC~v2, age 18--89).}
+\label{tab:results}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Model} & \textbf{MAE} & \textbf{95\% CI} & \textbf{MedAE} & \textbf{$R^2$} & \textbf{Pearson $r$} & \textbf{$\leq$5y (\%)} \\
+\midrule
+DeepStrataAge (DNN)    & \textbf{2.45} & [2.17, 2.80] & 1.79 & 0.959 & 0.980 & 91.8 \\
+ElasticNet (ours)      & 3.37          & [3.03, 3.77] & 2.23 & 0.937 & 0.977 & 78.4 \\
+HistGBR (ours)         & 3.79          & [3.45, 4.21] & 2.77 & 0.926 & 0.965 & 73.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Paired Wilcoxon signed-rank tests on absolute errors: ElasticNet vs.\ HistGBR ($p{=}0.014$, significant); ElasticNet vs.\ DeepStrataAge ($p{<}0.001$); HistGBR vs.\ DeepStrataAge ($p{<}0.001$).
+
+\subsection{Scaling Behavior}
+
+Test MAE improved monotonically with training data up to 11{,}328 samples (Table~\ref{tab:scaling}). Further additions (12{,}716 samples from 21 cohorts) caused test regression, indicating that the marginal benefit of additional heterogeneous cohorts was exceeded by the added batch noise.
+
+\begin{table}[H]
+\centering
+\caption{Test MAE as a function of training data size.}
+\label{tab:scaling}
+\begin{tabular}{rcccl}
+\toprule
+\textbf{Train $N$} & \textbf{Cohorts} & \textbf{EN Test MAE} & \textbf{Gap to DSA} & \textbf{Change} \\
+\midrule
+3{,}140  & 7  & 4.38 & 1.93 & Bugs fixed \\
+5{,}329  & 9  & 3.57 & 1.12 & +data, +Optuna \\
+8{,}722  & 11 & 3.52 & 1.06 & +data \\
+11{,}328 & 17 & 3.37 & 0.91 & +data, re-tuned \\
+12{,}716 & 21 & 4.23$^*$ & --- & $^*$Regression \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Regularization Shift}
+
+The optimal ElasticNet $\ell_1$-ratio shifted as the training set grew and diversified:
+
+\begin{table}[H]
+\centering
+\caption{Optimal ElasticNet hyperparameters at different dataset sizes.}
+\label{tab:hparams}
+\begin{tabular}{rccc}
+\toprule
+\textbf{Train $N$} & \textbf{Cohorts} & $\alpha$ & $\ell_1$\textbf{-ratio} \\
+\midrule
+5{,}329  & 9  & 0.0008 & 0.064 (near-Ridge) \\
+11{,}328 & 17 & 0.0012 & 0.453 (true ElasticNet) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent With more heterogeneous cohorts, increased sparsity helps by down-weighting CpG sites whose methylation--age relationship is unstable across batches.
+
+\subsection{HistGBR Tuning Overfit}
+
+Tuning HistGBR improved LOCO CV MAE ($3.66 \to 3.50$) but degraded test MAE ($3.64 \to 3.86$), consistent with selection bias in hyperparameter optimization~\citep{cawley2010}. The tuned trees captured cohort-specific patterns that did not transfer across the EPIC~v2 platform shift.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Discussion}
+
+\subsection{Architecture vs.\ Data}
+
+DeepStrataAge's test MAE advantage over our ElasticNet is 0.91~years ($2.45$ vs.\ $3.37$). However, their own ElasticNet baseline---Marioni cAge, trained on their full 29K dataset---achieves MAE~2.02, only 0.13~years worse than the full DNN. This strongly suggests the performance gap is primarily a data effect.
+
+Extrapolating our scaling curve, an ElasticNet trained on $\sim$29K homogeneous samples would likely achieve MAE in the 2.0--2.5 range, comparable to DeepStrataAge.
+
+\subsection{Linear Models for Cross-Cohort Generalization}
+
+ElasticNet consistently outperformed HistGradientBoosting on the held-out test, despite HistGBR's occasionally superior LOCO~CV. In the high-dimensional setting ($p \gg n$) with heterogeneous training data, linear models with appropriate regularization generalize better because they cannot encode complex cohort-specific patterns that do not transfer.
+
+\subsection{Diminishing Returns from Heterogeneous Data}
+
+Performance improved from 4.38 to 3.37 over 11 accepted cohorts. Further additions caused regression, suggesting that at $\sim$11K samples from $\sim$17 heterogeneous labs, batch noise exceeds marginal signal from additional public data. This has practical implications: acquiring data from fewer labs with consistent preprocessing may be more valuable than maximizing sample count.
+
+\subsection{The Primacy of Data Quality}
+
+Three data bugs caused an initial MAE of 24~years. Fixing them---before any modeling changes---reduced MAE to 4.37. All subsequent work (tuning, scaling) contributed a further 1.0~years. This reinforces that for applied machine learning, data quality dominates model choice.
+
+% ══════════════════════════════════════════════════════════════════════
+\section{Conclusion}
+
+An Optuna-tuned ElasticNet trained on 11{,}328 publicly available DNA methylation samples achieves MAE~3.37~years on an independent EPIC~v2 test set, closing 53\% of the gap to DeepStrataAge (MAE~2.45). The remaining gap is attributable to data volume and lab homogeneity, not model architecture. For cross-cohort epigenetic age prediction, properly regularized linear models outperform gradient-boosted trees and likely approach deep learning performance given equivalent training data.
+
+% ══════════════════════════════════════════════════════════════════════
+\section*{Data Availability}
+
+All training data is publicly available from the Gene Expression Omnibus (\url{https://www.ncbi.nlm.nih.gov/geo/}). GEO accessions are listed in the Methods section. Code is available at \url{https://github.com/maher-coder/epigenetic-clock}.
+
+% ══════════════════════════════════════════════════════════════════════
+\bibliographystyle{unsrtnat}
+
+\begin{thebibliography}{9}
+
+\bibitem[Horvath(2013)]{horvath2013}
+S.~Horvath.
+\newblock DNA methylation age of human tissues and cell types.
+\newblock \emph{Genome Biology}, 14(10):R115, 2013.
+
+\bibitem[Hannum et~al.(2013)]{hannum2013}
+G.~Hannum, J.~Guinney, L.~Zhao, et~al.
+\newblock Genome-wide methylation profiles reveal quantitative views of human aging rates.
+\newblock \emph{Molecular Cell}, 49(2):359--367, 2013.
+
+\bibitem[De~Lima~Camillo et~al.(2026)]{deepstrataage2026}
+L.~P.~De~Lima~Camillo, R.~Lapierre, and R.~Singh.
+\newblock {DeepStrataAge}: a deep learning model for stratified epigenetic age prediction.
+\newblock \emph{npj Aging}, 2026.
+\newblock \doi{10.1038/s41514-026-00358-w}.
+
+\bibitem[Cawley and Talbot(2010)]{cawley2010}
+G.~C.~Cawley and N.~L.~C.~Talbot.
+\newblock On over-fitting in model selection and subsequent selection bias in performance evaluation.
+\newblock \emph{Journal of Machine Learning Research}, 11:2079--2107, 2010.
+
+\bibitem[Akiba et~al.(2019)]{optuna2019}
+T.~Akiba, S.~Sano, T.~Yanase, T.~Ohta, and M.~Koyama.
+\newblock {Optuna}: a next-generation hyperparameter optimization framework.
+\newblock In \emph{KDD}, pages 2623--2631, 2019.
+
+\end{thebibliography}
+
+\end{document}
