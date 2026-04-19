@@ -1,0 +1,12 @@
+Creative Commons Attribution 4.0 International Public License (CC BY 4.0)
+
+Copyright (c) 2026 Maher el Ouahabi
+
+The manuscript (PAPER.md, paper/paper.pdf, paper/paper.tex), figures, and
+tables are licensed under CC BY 4.0. You are free to share and adapt with
+attribution.
+
+Full licence text: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Source code under src/ and the root-level Python scripts are separately
+licensed under the MIT License (see LICENSE-code).
